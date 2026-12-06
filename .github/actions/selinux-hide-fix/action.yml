@@ -10,25 +10,23 @@ runs:
   steps:
     - name: Patch selinux_hide.c
       shell: bash
-      working-directory: ${{ inputs.kernel_dir }}
       run: |
-        HIDE_FILE=""
-        for f in "KernelSU/kernel/feature/selinux_hide.c" "drivers/kernelsu/kernel/feature/selinux_hide.c"; do
-          if [ -f "$f" ]; then
-            HIDE_FILE="$f"
-            break
-          fi
-        done
+        HIDE_FILE=$(find . -path "*/KernelSU/kernel/feature/selinux_hide.c" -o -path "*/kernelsu/kernel/feature/selinux_hide.c" 2>/dev/null | head -1)
 
         if [ -z "$HIDE_FILE" ]; then
-          echo "ERROR: selinux_hide.c not found"
+          echo "ERROR: selinux_hide.c not found anywhere in workspace"
+          echo "--- Debug: listing KernelSU dirs ---"
+          find . -type d -name "KernelSU" -o -type d -name "kernelsu" 2>/dev/null
           exit 1
         fi
 
-        echo "Patching: $HIDE_FILE"
+        echo "Found: $HIDE_FILE"
+        echo "--- Before patch ---"
+        grep -n "CONFIG_KSU_SUSFS" "$HIDE_FILE"
+
         sed -i 's/#ifdef CONFIG_KSU_SUSFS/#if defined(CONFIG_KSU_SUSFS) \&\& !defined(CONFIG_KSU_SUSFS_ALLOW_SELINUX_HIDE)/' "$HIDE_FILE"
-        echo "selinux_hide guard patched"
-        echo "--- Verification ---"
+
+        echo "--- After patch ---"
         grep -n "KSU_SUSFS_ALLOW_SELINUX_HIDE" "$HIDE_FILE"
 
     - name: Add Kconfig option
