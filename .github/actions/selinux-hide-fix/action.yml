@@ -17,15 +17,15 @@ runs:
 
         echo "Found: $HIDE_FILE"
         echo "--- Before patch ---"
-        grep -n "CONFIG_KSU_SUSFS" "$HIDE_FILE"
+        grep -n "^#ifdef CONFIG_KSU_SUSFS$\|^#ifndef CONFIG_KSU_SUSFS$" "$HIDE_FILE"
 
-        # Disable the early-return guard
+        # Remove the early-return guard (line 56)
         sed -i 's/^#ifdef CONFIG_KSU_SUSFS$/#if 0/' "$HIDE_FILE"
 
-        # Enable all implementation blocks
+        # Enable ALL implementation blocks
         sed -i 's/^#ifndef CONFIG_KSU_SUSFS$/#if 1/' "$HIDE_FILE"
 
         echo "--- After patch ---"
-        grep -n "CONFIG_KSU_SUSFS" "$HIDE_FILE"
-        echo "--- Patched lines ---"
         grep -n "^#if 0\|^#if 1" "$HIDE_FILE"
+        echo "Total #if 0: $(grep -c '^#if 0' "$HIDE_FILE")"
+        echo "Total #if 1: $(grep -c '^#if 1' "$HIDE_FILE")"
