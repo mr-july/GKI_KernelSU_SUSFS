@@ -1,0 +1,67 @@
+name: "selinux_hide SUSFS guard fix"
+description: "Patch selinux_hide.c to allow selinux_hide alongside SUSFS"
+inputs:
+  kernel_dir:
+    description: "Path to kernel source root"
+    required: true
+    default: "."
+runs:
+  using: "composite"
+  steps:
+    - name: Patch selinux_hide.c
+      shell: bash
+      working-directory: ${{ inputs.kernel_dir }}
+      run: |
+        HIDE_FILE=""
+        for f in "KernelSU/kernel/feature/selinux_hide.c" "drivers/kernelsu/kernel/feature/selinux_hide.c"; do
+          if [ -f "$f" ]; then
+            HIDE_FILE="$f"
+            break
+          fi
+        done
+
+        if [ -z "$HIDE_FILE" ]; then
+          echo "ERROR: selinux_hide.c not found"
+          exit 1
+        fi
+
+        echo "Patching: $HIDE_FILE"
+        sed -i 's/#ifdef CONFIG_KSU_SUSFS/#if defined(CONFIG_KSU_SUSFS) \&\& !defined(CONFIG_KSU_SUSFS_ALLOW_SELINUX_HIDE)/' "$HIDE_FILE"
+        echo "selinux_hide guard patched"
+        echo "--- Verification ---"
+        grep -n "KSU_SUSFS_ALLOW_SELINUX_HIDE" "$HIDE_FILE"
+
+    - name: Add Kconfig option
+      shell: bash
+      working-directory: ${{ inputs.kernel_dir }}
+      run: |
+        for f in "KernelSU/Kconfig" "drivers/kernelsu/Kconfig"; do
+          if [ -f "$f" ]; then
+            if ! grep -q "KSU_SUSFS_ALLOW_SELINUX_HIDE" "$f"; then
+              echo "" >> "$f"
+              echo "config KSU_SUSFS_ALLOW_SELINUX_HIDE" >> "$f"
+              echo "    bool \"Allow selinux_hide alongside SUSFS\"" >> "$f"
+              echo "    default y" >> "$f"
+              echo "    depends on KSU_SUSFS" >> "$f"
+              echo "Kconfig option added to $f"
+            else
+              echo "Kconfig option already present in $f"
+            fi
+            break
+          fi
+        done
+
+    - name: Enable Kconfig option in .config
+      shell: bash
+      working-directory: ${{ inputs.kernel_dir }}
+      run: |
+        if [ -f ".config" ]; then
+          if ! grep -q "KSU_SUSFS_ALLOW_SELINUX_HIDE" .config; then
+            echo "CONFIG_KSU_SUSFS_ALLOW_SELINUX_HIDE=y" >> .config
+            echo "Added to .config"
+          else
+            echo "Already in .config"
+          fi
+        else
+          echo "WARNING: .config not found"
+        fi
