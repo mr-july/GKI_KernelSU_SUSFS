@@ -1,22 +1,17 @@
 name: "selinux_hide SUSFS guard fix"
 description: "Patch selinux_hide.c to allow selinux_hide alongside SUSFS"
-inputs:
-  kernel_dir:
-    description: "Path to kernel source root"
-    required: true
-    default: "."
 runs:
   using: "composite"
   steps:
     - name: Patch selinux_hide.c
       shell: bash
       run: |
-        HIDE_FILE=$(find . -path "*/KernelSU/kernel/feature/selinux_hide.c" -o -path "*/kernelsu/kernel/feature/selinux_hide.c" 2>/dev/null | head -1)
+        HIDE_FILE=$(find . -path "*/kernel/feature/selinux_hide.c" 2>/dev/null | head -1)
 
         if [ -z "$HIDE_FILE" ]; then
-          echo "ERROR: selinux_hide.c not found anywhere in workspace"
-          echo "--- Debug: listing KernelSU dirs ---"
-          find . -type d -name "KernelSU" -o -type d -name "kernelsu" 2>/dev/null
+          echo "ERROR: selinux_hide.c not found"
+          echo "--- Debug ---"
+          find . -name "selinux_hide.c" 2>/dev/null
           exit 1
         fi
 
@@ -31,35 +26,42 @@ runs:
 
     - name: Add Kconfig option
       shell: bash
-      working-directory: ${{ inputs.kernel_dir }}
       run: |
-        for f in "KernelSU/Kconfig" "drivers/kernelsu/Kconfig"; do
-          if [ -f "$f" ]; then
-            if ! grep -q "KSU_SUSFS_ALLOW_SELINUX_HIDE" "$f"; then
-              echo "" >> "$f"
-              echo "config KSU_SUSFS_ALLOW_SELINUX_HIDE" >> "$f"
-              echo "    bool \"Allow selinux_hide alongside SUSFS\"" >> "$f"
-              echo "    default y" >> "$f"
-              echo "    depends on KSU_SUSFS" >> "$f"
-              echo "Kconfig option added to $f"
-            else
-              echo "Kconfig option already present in $f"
-            fi
-            break
-          fi
-        done
+        HIDE_FILE=$(find . -path "*/kernel/feature/selinux_hide.c" 2>/dev/null | head -1)
+        if [ -z "$HIDE_FILE" ]; then
+          echo "WARNING: selinux_hide.c not found, skipping"
+          exit 0
+        fi
+        KCONFIG_FILE="$(dirname "$(dirname "$(dirname "$HIDE_FILE")")")/Kconfig"
+        if [ ! -f "$KCONFIG_FILE" ]; then
+          echo "WARNING: Kconfig not found at $KCONFIG_FILE, skipping"
+          exit 0
+        fi
+        if ! grep -q "KSU_SUSFS_ALLOW_SELINUX_HIDE" "$KCONFIG_FILE"; then
+          echo "" >> "$KCONFIG_FILE"
+          echo "config KSU_SUSFS_ALLOW_SELINUX_HIDE" >> "$KCONFIG_FILE"
+          echo "    bool \"Allow selinux_hide alongside SUSFS\"" >> "$KCONFIG_FILE"
+          echo "    default y" >> "$KCONFIG_FILE"
+          echo "    depends on KSU_SUSFS" >> "$KCONFIG_FILE"
+          echo "Kconfig option added to $KCONFIG_FILE"
+        else
+          echo "Kconfig option already present"
+        fi
 
     - name: Enable Kconfig option in .config
       shell: bash
-      working-directory: ${{ inputs.kernel_dir }}
       run: |
-        if [ -f ".config" ]; then
-          if ! grep -q "KSU_SUSFS_ALLOW_SELINUX_HIDE" .config; then
-            echo "CONFIG_KSU_SUSFS_ALLOW_SELINUX_HIDE=y" >> .config
-            echo "Added to .config"
+        CONFIG_FILE=$(find . -name ".config" -path "*/common/*" 2>/dev/null | head -1)
+        if [ -z "$CONFIG_FILE" ]; then
+          CONFIG_FILE=$(find . -name ".config" 2>/dev/null | head -1)
+        fi
+        if [ -n "$CONFIG_FILE" ] && [ -f "$CONFIG_FILE" ]; then
+          if ! grep -q "KSU_SUSFS_ALLOW_SELINUX_HIDE" "$CONFIG_FILE"; then
+            echo "CONFIG_KSU_SUSFS_ALLOW_SELINUX_HIDE=y" >> "$CONFIG_FILE"
+            echo "Added to $CONFIG_FILE"
           else
-            echo "Already in .config"
+            echo "Already in $CONFIG_FILE"
           fi
         else
           echo "WARNING: .config not found"
-        fi
+        fi   
