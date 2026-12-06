@@ -289,8 +289,6 @@ jobs:
 
       - name: "Fix selinux_hide SUSFS guard"
         uses: ./.github/actions/selinux-hide-fix
-        with:
-          kernel_dir: "."
 
       - name: Baseband Guard
         if: (contains(inputs.feature_set, 'BBG') || inputs.feature_set == 'All')
