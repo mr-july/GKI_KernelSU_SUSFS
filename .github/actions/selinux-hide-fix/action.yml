@@ -3,29 +3,19 @@ description: "Patch selinux_hide.c to allow selinux_hide alongside SUSFS"
 runs:
   using: "composite"
   steps:
-    - name: Patch selinux_hide.c
+    - name: Patch SUSFS guards
       shell: bash
       run: |
-        HIDE_FILE=$(find . -path "*/kernel/feature/selinux_hide.c" 2>/dev/null | head -1)
-
-        if [ -z "$HIDE_FILE" ]; then
-          echo "ERROR: selinux_hide.c not found"
-          echo "--- Debug ---"
-          find . -name "selinux_hide.c" 2>/dev/null
-          exit 1
-        fi
-
-        echo "Found: $HIDE_FILE"
-        echo "--- Before patch ---"
-        grep -n "^#ifdef CONFIG_KSU_SUSFS$\|^#ifndef CONFIG_KSU_SUSFS$" "$HIDE_FILE"
-
-        # Remove the early-return guard (line 56)
-        sed -i 's/^#ifdef CONFIG_KSU_SUSFS$/#if 0/' "$HIDE_FILE"
-
-        # Enable ALL implementation blocks
-        sed -i 's/^#ifndef CONFIG_KSU_SUSFS$/#if 1/' "$HIDE_FILE"
-
-        echo "--- After patch ---"
-        grep -n "^#if 0\|^#if 1" "$HIDE_FILE"
-        echo "Total #if 0: $(grep -c '^#if 0' "$HIDE_FILE")"
-        echo "Total #if 1: $(grep -c '^#if 1' "$HIDE_FILE")"
+        echo "=== Finding files with SUSFS guards ==="
+        PATCHED=0
+        for f in $(grep -rl "^#ifndef CONFIG_KSU_SUSFS$" . --include="*.c" 2>/dev/null); do
+          if grep -q "backup_sepolicy\|selinux_hide" "$f"; then
+            COUNT_IFDEF=$(grep -c "^#ifdef CONFIG_KSU_SUSFS$" "$f")
+            COUNT_IFNDEF=$(grep -c "^#ifndef CONFIG_KSU_SUSFS$" "$f")
+            echo "Patching: $f (#ifdef: $COUNT_IFDEF, #ifndef: $COUNT_IFNDEF)"
+            sed -i 's/^#ifdef CONFIG_KSU_SUSFS$/#if 0/' "$f"
+            sed -i 's/^#ifndef CONFIG_KSU_SUSFS$/#if 1/' "$f"
+            PATCHED=$((PATCHED + 1))
+          fi
+        done
+        echo "=== Total files patched: $PATCHED ==="
