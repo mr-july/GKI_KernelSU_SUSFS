@@ -6,16 +6,24 @@ runs:
     - name: Patch SUSFS guards
       shell: bash
       run: |
-        echo "=== Finding files with SUSFS guards ==="
-        PATCHED=0
-        for f in $(grep -rl "^#ifndef CONFIG_KSU_SUSFS$" . --include="*.c" 2>/dev/null || true); do
-          if grep -q "backup_sepolicy\|selinux_hide" "$f"; then
-            COUNT_IFDEF=$(grep -c "^#ifdef CONFIG_KSU_SUSFS$" "$f" || true)
-            COUNT_IFNDEF=$(grep -c "^#ifndef CONFIG_KSU_SUSFS$" "$f" || true)
-            echo "Patching: $f (#ifdef: $COUNT_IFDEF, #ifndef: $COUNT_IFNDEF)"
-            sed -i 's/^#ifdef CONFIG_KSU_SUSFS$/#if 0/' "$f"
-            sed -i 's/^#ifndef CONFIG_KSU_SUSFS$/#if 1/' "$f"
-            PATCHED=$((PATCHED + 1))
-          fi
-        done
-        echo "=== Total files patched: $PATCHED ==="   
+        echo "=== Patching selinux_hide.c ==="
+        HIDE_FILE=$(find . -path "*/kernel/feature/selinux_hide.c" 2>/dev/null | head -1)
+        if [ -z "$HIDE_FILE" ]; then
+          echo "ERROR: selinux_hide.c not found"
+          exit 1
+        fi
+        sed -i 's/^#ifdef CONFIG_KSU_SUSFS$/#if 0/' "$HIDE_FILE"
+        sed -i 's/^#ifndef CONFIG_KSU_SUSFS$/#if 1/' "$HIDE_FILE"
+        echo "Patched: $HIDE_FILE"
+
+        echo "=== Patching rules.c ==="
+        RULES_FILE=$(find . -path "*/kernel/selinux/rules.c" 2>/dev/null | head -1)
+        if [ -z "$RULES_FILE" ]; then
+          echo "ERROR: rules.c not found"
+          exit 1
+        fi
+        sed -i 's/^#ifdef CONFIG_KSU_SUSFS$/#if 0/' "$RULES_FILE"
+        sed -i 's/^#ifndef CONFIG_KSU_SUSFS$/#if 1/' "$RULES_FILE"
+        echo "Patched: $RULES_FILE"
+
+        echo "=== Done: 2 files patched ==="
