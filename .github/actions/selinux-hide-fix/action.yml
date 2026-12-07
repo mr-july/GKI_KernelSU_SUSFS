@@ -8,14 +8,14 @@ runs:
       run: |
         echo "=== Finding files with SUSFS guards ==="
         PATCHED=0
-        for f in $(grep -rl "^#ifndef CONFIG_KSU_SUSFS$" . --include="*.c" 2>/dev/null); do
+        for f in $(grep -rl "^#ifndef CONFIG_KSU_SUSFS$" . --include="*.c" 2>/dev/null || true); do
           if grep -q "backup_sepolicy\|selinux_hide" "$f"; then
-            COUNT_IFDEF=$(grep -c "^#ifdef CONFIG_KSU_SUSFS$" "$f")
-            COUNT_IFNDEF=$(grep -c "^#ifndef CONFIG_KSU_SUSFS$" "$f")
+            COUNT_IFDEF=$(grep -c "^#ifdef CONFIG_KSU_SUSFS$" "$f" || true)
+            COUNT_IFNDEF=$(grep -c "^#ifndef CONFIG_KSU_SUSFS$" "$f" || true)
             echo "Patching: $f (#ifdef: $COUNT_IFDEF, #ifndef: $COUNT_IFNDEF)"
             sed -i 's/^#ifdef CONFIG_KSU_SUSFS$/#if 0/' "$f"
             sed -i 's/^#ifndef CONFIG_KSU_SUSFS$/#if 1/' "$f"
             PATCHED=$((PATCHED + 1))
           fi
         done
-        echo "=== Total files patched: $PATCHED ==="
+        echo "=== Total files patched: $PATCHED ==="   
